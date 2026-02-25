@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guess the Correlation Game</title>
+    
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        /* Global Reset */
+        * { box-sizing: border-box; }
+
+        body { 
+            font-family: 'Segoe UI', Tahoma, sans-serif; 
+            background: #f0f2f5; 
+            color: #333; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            padding: 20px; 
+            margin: 0; 
+            min-height: 100vh;
+        }
+        
+        h1 { margin: 0 0 5px 0; color: #2c3e50; text-align: center; }
+        p.subtitle { color: #666; margin-top: 0; margin-bottom: 20px; text-align: center; }
+
+        /* Responsive Layout */
+        .game-container { 
+            max-width: 950px; 
+            width: 100%; 
+            display: grid; 
+            grid-template-columns: 1fr 380px; 
+            gap: 20px; 
+            flex: 1; /* Pushes footer to bottom */
+        }
+
+        /* Scatterplot Area */
+        .plot-card { 
+            background: white; 
+            padding: 15px; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            width: 100%;
+        }
+        svg { width: 100%; height: auto; max-height: 500px; }
+        .dot { fill: #3498db; opacity: 0.7; stroke: #2980b9; stroke-width: 1px; transition: fill 0.3s; }
+
+        /* Controls Area */
+        .controls-card { 
+            background: white; 
+            padding: 25px; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); 
+            display: flex; 
+            flex-direction: column; 
+            gap: 20px; 
+            width: 100%;
+        }
+        
+        /* Stats Dashboard */
+        .dashboard { 
+            display: flex; 
+            justify-content: space-between; 
+            background: #f8f9fa; 
+            padding: 15px; 
+            border-radius: 8px; 
+            border: 1px solid #e9ecef; 
+        }
+        .dash-item { text-align: center; }
+        .dash-label { font-size: 0.75rem; text-transform: uppercase; color: #7f8c8d; font-weight: bold; letter-spacing: 1px; }
+        .dash-value { font-size: 1.5rem; font-weight: bold; color: #2c3e50; }
+        .streak { color: #e67e22; }
+
+        /* Slider */
+        .slider-container { display: flex; flex-direction: column; gap: 10px; }
+        .slider-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
+        .current-guess { font-size: 1.8rem; color: #8e44ad; font-weight: bold; }
+        input[type="range"] { 
+            -webkit-appearance: none; 
+            width: 100%; 
+            height: 8px; 
+            border-radius: 4px; 
+            background: #ddd; 
+            outline: none; 
+            margin: 15px 0; 
+        }
+        input[type="range"]::-webkit-slider-thumb { 
+            -webkit-appearance: none; 
+            appearance: none; 
+            width: 26px; 
+            height: 26px; 
+            border-radius: 50%; 
+            background: #8e44ad; 
+            cursor: pointer; 
+            border: 3px solid white; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3); 
+        }
+        .slider-labels { display: flex; justify-content: space-between; font-size: 0.8rem; color: #7f8c8d; font-weight: bold; }
+
+        /* Buttons */
+        button { 
+            padding: 15px; 
+            border: none; 
+            border-radius: 8px; 
+            font-size: 1.1rem; 
+            font-weight: bold; 
+            cursor: pointer; 
+            transition: transform 0.1s, background 0.2s; 
+            color: white; 
+            width: 100%; 
+        }
+        button:active { transform: scale(0.98); }
+        .btn-submit { background: #27ae60; }
+        .btn-submit:hover { background: #219653; }
+        .btn-submit:disabled { background: #bdc3c7; cursor: not-allowed; transform: none; }
+        .btn-next { background: #3498db; display: none; }
+        .btn-next:hover { background: #2980b9; }
+
+        /* Feedback Area */
+        .feedback { 
+            text-align: center; 
+            padding: 15px; 
+            border-radius: 8px; 
+            display: none; 
+            font-size: 1.1rem; 
+            flex-direction: column; 
+            gap: 5px; 
+        }
+        .feed-perfect { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .feed-great { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        .feed-good { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        .feed-miss { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        
+        .actual-r { font-size: 1.6rem; font-weight: bold; margin-top: 5px; }
+
+        /* Footer */
+        .footer {
+            margin-top: 30px;
+            padding-top: 15px;
+            border-top: 1px solid #ddd;
+            width: 100%;
+            max-width: 950px;
+            text-align: center;
+            font-size: 0.85rem;
+            color: #7f8c8d;
+        }
+        .footer a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        .footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* Mobile View: Stack as a single column */
+        @media (max-width: 800px) {
+            body { padding: 10px; }
+            .game-container { 
+                display: flex; 
+                flex-direction: column; 
+            }
+            .plot-card { padding: 5px; }
+            .controls-card { padding: 15px; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>Guess the Correlation</h1>
+    <p class="subtitle">Estimate the Pearson correlation coefficient (\( r \)) for the scatterplot.</p>
+
+    <div class="game-container">
+        
+        <div class="plot-card">
+            <div id="scatter"></div>
+        </div>
+
+        <div class="controls-card">
+            
+            <div class="dashboard">
+                <div class="dash-item">
+                    <div class="dash-label">Score</div>
+                    <div class="dash-value" id="score">0</div>
+                </div>
+                <div class="dash-item">
+                    <div class="dash-label">Streak</div>
+                    <div class="dash-value streak" id="streak">0</div>
+                </div>
+                <div class="dash-item">
+                    <div class="dash-label">Round</div>
+                    <div class="dash-value" id="round">1</div>
+                </div>
+            </div>
+
+            <div class="slider-container">
+                <div class="slider-header">
+                    <span>Your Guess:</span>
+                    <span class="current-guess" id="guess-display">0.00</span>
+                </div>
+                <input type="range" id="r-slider" min="-1" max="1" step="0.01" value="0">
+                <div class="slider-labels">
+                    <span>-1.0 (Strong Neg)</span>
+                    <span>0 (None)</span>
+                    <span>+1.0 (Strong Pos)</span>
+                </div>
+            </div>
+
+            <button class="btn-submit" id="btn-submit" onclick="checkGuess()">Lock in Guess</button>
+            <button class="btn-next" id="btn-next" onclick="nextRound()">Next Round ➔</button>
+
+            <div class="feedback" id="feedback-box">
+                <div id="feedback-text"></div>
+                <div>Actual \( r \):</div>
+                <div class="actual-r" id="actual-r-display"></div>
+                <div id="points-earned" style="font-weight: bold; margin-top: 5px;"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="footer">
+        &copy; 2026 Joseph S. Tabadero, Jr. | Released under the 
+        <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener noreferrer">MIT License</a>. <br>
+        Free to use, modify, and distribute for educational purposes.
+    </div>
+
+<script>
+    // --- D3 Canvas Setup ---
+    const margin = {top: 20, right: 20, bottom: 30, left: 30};
+    const width = 500 - margin.left - margin.right;
+    const height = 500 - margin.top - margin.bottom;
+
+    const svg = d3.select("#scatter").append("svg")
+        .attr("viewBox", `0 0 500 500`)
+        // Keeps aspect ratio responsive to div width
+        .attr("preserveAspectRatio", "xMidYMid meet")
+        .append("g")
+        .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    const xScale = d3.scaleLinear().range([0, width]);
+    const yScale = d3.scaleLinear().range([height, 0]);
+
+    // Keep axes minimal to focus purely on the shape
+    const xAxis = svg.append("g").attr("transform", `translate(0,${height})`).attr("opacity", 0.5);
+    const yAxis = svg.append("g").attr("opacity", 0.5);
+
+    // --- Game State ---
+    let currentActualR = 0;
+    let score = 0;
+    let streak = 0;
+    let round = 1;
+
+    // --- Math/Stat Helpers ---
+    
+    // Box-Muller transform for generating normally distributed numbers
+    function randomNormal() {
+        let u = 0, v = 0;
+        while(u === 0) u = Math.random(); 
+        while(v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    // Generate correlated data
+    function generateData(targetR, numPoints) {
+        let data = [];
+        for (let i = 0; i < numPoints; i++) {
+            let x = randomNormal();
+            let z = randomNormal();
+            // Create y with exact population correlation 'targetR'
+            let y = (targetR * x) + (Math.sqrt(1 - targetR * targetR) * z);
+            data.push({x: x, y: y});
+        }
+        return data;
+    }
+
+    // Calculate actual sample Pearson correlation r
+    function calculatePearson(data) {
+        let n = data.length;
+        let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0, sumY2 = 0;
+        
+        data.forEach(d => {
+            sumX += d.x;
+            sumY += d.y;
+            sumXY += d.x * d.y;
+            sumX2 += d.x * d.x;
+            sumY2 += d.y * d.y;
+        });
+
+        let numerator = (n * sumXY) - (sumX * sumY);
+        let denominator = Math.sqrt(((n * sumX2) - (sumX * sumX)) * ((n * sumY2) - (sumY * sumY)));
+        
+        if (denominator === 0) return 0;
+        return numerator / denominator;
+    }
+
+    // --- Core Game Logic ---
+
+    function initRound() {
+        // Reset UI
+        document.getElementById('r-slider').value = 0;
+        document.getElementById('guess-display').innerText = "0.00";
+        document.getElementById('guess-display').style.color = "#8e44ad";
+        document.getElementById('btn-submit').style.display = 'block';
+        document.getElementById('btn-next').style.display = 'none';
+        document.getElementById('feedback-box').style.display = 'none';
+        document.getElementById('r-slider').disabled = false;
+
+        // Generate Target Correlation
+        let targetR;
+        let rand = Math.random();
+        if (rand < 0.3) targetR = (Math.random() * 0.4) - 0.2; // Weak
+        else if (rand < 0.7) targetR = (Math.random() > 0.5 ? 1 : -1) * (0.3 + Math.random() * 0.4); // Moderate
+        else targetR = (Math.random() > 0.5 ? 1 : -1) * (0.7 + Math.random() * 0.25); // Strong
+
+        // Generate Points
+        let n = Math.floor(Math.random() * 60) + 40; // 40 to 100 points
+        let rawData = generateData(targetR, n);
+
+        // Calculate actual sample r
+        currentActualR = calculatePearson(rawData);
+
+        // Update Domains with padding
+        let xExt = d3.extent(rawData, d => d.x);
+        let yExt = d3.extent(rawData, d => d.y);
+        
+        let xPad = (xExt[1] - xExt[0]) * 0.1;
+        let yPad = (yExt[1] - yExt[0]) * 0.1;
+
+        xScale.domain([xExt[0] - xPad, xExt[1] + xPad]);
+        yScale.domain([yExt[0] - yPad, yExt[1] + yPad]);
+
+        xAxis.transition().duration(500).call(d3.axisBottom(xScale).ticks(5).tickFormat(""));
+        yAxis.transition().duration(500).call(d3.axisLeft(yScale).ticks(5).tickFormat(""));
+
+        // Draw Points
+        const dots = svg.selectAll(".dot").data(rawData);
+
+        dots.join(
+            enter => enter.append("circle")
+                .attr("class", "dot")
+                .attr("cx", d => xScale(d.x))
+                .attr("cy", d => yScale(d.y))
+                .attr("r", 0)
+                .attr("fill", "#3498db")
+                .call(enter => enter.transition().duration(500).attr("r", 6)),
+            update => update.transition().duration(500)
+                .attr("cx", d => xScale(d.x))
+                .attr("cy", d => yScale(d.y))
+                .attr("fill", "#3498db"),
+            exit => exit.transition().duration(300).attr("r", 0).remove()
+        );
+    }
+
+    function checkGuess() {
+        const guess = parseFloat(document.getElementById('r-slider').value);
+        const diff = Math.abs(guess - currentActualR);
+        
+        let points = 0;
+        let feedClass = "";
+        let feedText = "";
+
+        // Scoring Logic
+        if (diff <= 0.05) {
+            points = 100 + (streak * 10);
+            feedClass = "feed-perfect";
+            feedText = "🎯 PERFECT!";
+            streak++;
+        } else if (diff <= 0.15) {
+            points = 50;
+            feedClass = "feed-great";
+            feedText = "🌟 Great Job!";
+            streak++;
+        } else if (diff <= 0.30) {
+            points = 10;
+            feedClass = "feed-good";
+            feedText = "👍 Not Bad.";
+            streak = 0; 
+        } else {
+            points = 0;
+            feedClass = "feed-miss";
+            feedText = "❌ Way Off!";
+            streak = 0; 
+        }
+
+        // Update Score
+        score += points;
+        document.getElementById('score').innerText = score;
+        document.getElementById('streak').innerText = streak;
+
+        // UI Updates
+        document.getElementById('r-slider').disabled = true;
+        document.getElementById('btn-submit').style.display = 'none';
+        document.getElementById('btn-next').style.display = 'block';
+
+        const fbBox = document.getElementById('feedback-box');
+        fbBox.className = `feedback ${feedClass}`;
+        fbBox.style.display = 'flex';
+        
+        document.getElementById('feedback-text').innerText = feedText;
+        document.getElementById('actual-r-display').innerText = currentActualR.toFixed(2);
+        
+        if (points > 0) {
+            document.getElementById('points-earned').innerText = `+${points} Points`;
+        } else {
+            document.getElementById('points-earned').innerText = "No Points";
+        }
+
+        // Color the dots to match the feedback
+        let color = "#3498db";
+        if(feedClass === "feed-perfect") color = "#27ae60";
+        if(feedClass === "feed-miss") color = "#e74c3c";
+        svg.selectAll(".dot").transition().duration(300).attr("fill", color);
+    }
+
+    function nextRound() {
+        round++;
+        document.getElementById('round').innerText = round;
+        initRound();
+    }
+
+    // --- UI Listeners ---
+    document.getElementById('r-slider').addEventListener('input', (e) => {
+        let val = parseFloat(e.target.value).toFixed(2);
+        const display = document.getElementById('guess-display');
+        display.innerText = val > 0 ? "+" + val : val;
+        
+        // Color gradient on text based on value
+        if (val > 0.5) display.style.color = "#27ae60"; 
+        else if (val < -0.5) display.style.color = "#e74c3c"; 
+        else display.style.color = "#8e44ad"; 
+    });
+
+    // Start game
+    initRound();
+
+</script>
+
+</body>
+</html>
